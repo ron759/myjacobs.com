@@ -98,7 +98,14 @@ export async function getEspnAthleteStats(
 		const categories: any[] = data.categories ?? [];
 		const cat = categories.find((c) => c.name === spec.categoryName) ?? categories[0];
 		const labels: string[] = cat?.labels ?? [];
-		const values: string[] = cat?.statistics?.[0]?.stats ?? [];
+		// statistics holds one entry per season (oldest first); use the latest.
+		const seasons: any[] = cat?.statistics ?? [];
+		const latest = seasons.reduce(
+			(best: any, s: any) =>
+				!best || (s?.season?.year ?? 0) >= (best?.season?.year ?? 0) ? s : best,
+			null
+		);
+		const values: string[] = latest?.stats ?? [];
 
 		const stats: PlayerStatLine[] = spec.wantedLabels
 			.map((label) => {
@@ -124,6 +131,24 @@ export async function getNflPlayerStats(
 			sportPath: 'football/nfl',
 			categoryName: 'passing',
 			wantedLabels: ['CMP', 'ATT', 'YDS', 'TD', 'INT', 'RTG'],
+		},
+		athleteId,
+		name,
+		team
+	);
+}
+
+export async function getCbbPlayerStats(
+	athleteId: string,
+	name: string,
+	team: string
+): Promise<PlayerInfo | null> {
+	return getEspnAthleteStats(
+		{
+			league: 'CBB',
+			sportPath: 'basketball/mens-college-basketball',
+			categoryName: 'averages',
+			wantedLabels: ['PTS', 'REB', 'AST', 'STL', 'FG%', '3P%'],
 		},
 		athleteId,
 		name,

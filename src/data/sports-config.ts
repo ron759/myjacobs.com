@@ -61,6 +61,16 @@ export const CFB_TEAMS: EspnTeamConfig[] = [{ id: '238', name: 'Vanderbilt Commo
 
 export const CBB_TEAMS: EspnTeamConfig[] = [{ id: '238', name: 'Vanderbilt Commodores' }];
 
+export const CBB_PLAYERS: EspnPlayerConfig[] = [
+	{ id: '5187600', name: 'Tyler Tanner', team: 'Vanderbilt Commodores' },
+];
+
+// Standings tables to show, one per league/grouping. Teams above are
+// highlighted inside each table. `group` is the ESPN conference id for
+// college sports (8 = SEC football, 23 = SEC men's basketball).
+export const CFB_STANDINGS_GROUP = '8';
+export const CBB_STANDINGS_GROUP = '23';
+
 // Logos for the page banner and filter pills, keyed by the same display
 // names used everywhere else. Static CDN URLs — no API calls needed.
 export const TEAM_LOGOS: Record<string, string> = {

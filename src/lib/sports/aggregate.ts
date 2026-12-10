@@ -1,5 +1,8 @@
 import {
+	CBB_PLAYERS,
+	CBB_STANDINGS_GROUP,
 	CBB_TEAMS,
+	CFB_STANDINGS_GROUP,
 	CFB_TEAMS,
 	MLB_PLAYERS,
 	MLB_TEAMS,
@@ -10,8 +13,21 @@ import {
 } from '../../data/sports-config';
 import { getMlbPlayerStats, getMlbTeamGames } from './mlb';
 import { getNhlPlayerStats, getNhlTeamGames } from './nhl';
-import { getEspnTeamGames, getNflPlayerStats } from './espn';
-import type { GameInfo, PlayerInfo, PlayersPayload, Scoreboard } from './types';
+import { getCbbPlayerStats, getEspnTeamGames, getNflPlayerStats } from './espn';
+import {
+	getCollegeConferenceStandings,
+	getMlbStandings,
+	getNflStandings,
+	getNhlStandings,
+} from './standings';
+import type {
+	GameInfo,
+	PlayerInfo,
+	PlayersPayload,
+	Scoreboard,
+	StandingsPayload,
+	StandingsTable,
+} from './types';
 import { withTimeout } from './util';
 
 const FETCH_TIMEOUT_MS = 8000;
@@ -21,6 +37,7 @@ const FETCH_TIMEOUT_MS = 8000;
 // needing a database — it just won't help on a cold start.
 let scoreboardCache: { data: Scoreboard; expires: number } | null = null;
 let playersCache: { data: PlayersPayload; expires: number } | null = null;
+let standingsCache: { data: StandingsPayload; expires: number } | null = null;
 
 export async function getScoreboard(): Promise<Scoreboard> {
 	if (scoreboardCache && scoreboardCache.expires > Date.now()) {
@@ -87,6 +104,9 @@ export async function getPlayers(): Promise<PlayersPayload> {
 		...NFL_PLAYERS.map((p) =>
 			withTimeout(getNflPlayerStats(p.id, p.name, p.team), FETCH_TIMEOUT_MS, null)
 		),
+		...CBB_PLAYERS.map((p) =>
+			withTimeout(getCbbPlayerStats(p.id, p.name, p.team), FETCH_TIMEOUT_MS, null)
+		),
 	];
 
 	const results = await Promise.all(jobs);
@@ -95,5 +115,37 @@ export async function getPlayers(): Promise<PlayersPayload> {
 	const payload: PlayersPayload = { players, generatedAt: new Date().toISOString() };
 	playersCache = { data: payload, expires: Date.now() + 10 * 60 * 1000 };
 
+	return payload;
+}
+
+export async function getStandings(): Promise<StandingsPayload> {
+	if (standingsCache && standingsCache.expires > Date.now()) {
+		return standingsCache.data;
+	}
+
+	// Order here is the order tables appear on the page.
+	const jobs: Promise<StandingsTable[]>[] = [
+		withTimeout(getMlbStandings(MLB_TEAMS), FETCH_TIMEOUT_MS, []),
+		withTimeout(getNhlStandings(NHL_TEAMS), FETCH_TIMEOUT_MS, []),
+		withTimeout(getNflStandings(NFL_TEAMS), FETCH_TIMEOUT_MS, []),
+		withTimeout(
+			getCollegeConferenceStandings('CFB', CFB_STANDINGS_GROUP, CFB_TEAMS),
+			FETCH_TIMEOUT_MS,
+			[]
+		),
+		withTimeout(
+			getCollegeConferenceStandings('CBB', CBB_STANDINGS_GROUP, CBB_TEAMS),
+			FETCH_TIMEOUT_MS,
+			[]
+		),
+	];
+
+	const tables = (await Promise.all(jobs)).flat();
+	const payload: StandingsPayload = { tables, generatedAt: new Date().toISOString() };
+	// Standings only move once a game ends; 30 minutes is plenty fresh.
+	// Don't cache an empty result so a transient upstream failure retries.
+	if (tables.length > 0) {
+		standingsCache = { data: payload, expires: Date.now() + 30 * 60 * 1000 };
+	}
 	return payload;
 }
