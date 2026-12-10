@@ -45,3 +45,26 @@ export interface PlayersPayload {
 	players: PlayerInfo[];
 	generatedAt: string;
 }
+
+export interface StandingsRow {
+	name: string;
+	abbrev: string;
+	values: string[];
+	followed: boolean;
+}
+
+export interface StandingsTable {
+	id: string;
+	league: League;
+	title: string;
+	season: string;
+	// Display name of the followed team(s) in this table, for the team filter.
+	teams: string[];
+	columns: string[];
+	rows: StandingsRow[];
+}
+
+export interface StandingsPayload {
+	tables: StandingsTable[];
+	generatedAt: string;
+}

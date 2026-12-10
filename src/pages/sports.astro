@@ -3,10 +3,21 @@ import BaseHead from '../components/BaseHead.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { SITE_TITLE } from '../consts';
-import { getPlayers, getScoreboard } from '../lib/sports/aggregate';
+import { getPlayers, getScoreboard, getStandings } from '../lib/sports/aggregate';
 import { DISPLAY_TEAMS, TEAM_LOGOS } from '../data/sports-config';
 
-const [scoreboard, players] = await Promise.all([getScoreboard(), getPlayers()]);
+const [scoreboard, players, standings] = await Promise.all([
+	getScoreboard(),
+	getPlayers(),
+	getStandings(),
+]);
+
+const jumpLinks = [
+	{ href: '#upcoming', label: 'Upcoming Games' },
+	{ href: '#results', label: 'Recent Results' },
+	{ href: '#standings', label: 'Standings' },
+	{ href: '#players', label: 'Favorite Players' },
+];
 
 const initialData = { scoreboard, players };
 ---
@@ -290,9 +301,180 @@ const initialData = { scoreboard, players };
 				text-align: center;
 			}
 
+			html {
+				scroll-behavior: smooth;
+			}
+			@media (prefers-reduced-motion: reduce) {
+				html {
+					scroll-behavior: auto;
+				}
+			}
+			section.block {
+				scroll-margin-top: 1em;
+			}
+
+			.jump-nav {
+				display: flex;
+				justify-content: center;
+				flex-wrap: wrap;
+				gap: 0.5em 0.75em;
+				margin-top: 1.75em;
+			}
+			.jump-nav a {
+				color: white;
+				text-decoration: none;
+				font-size: 0.85em;
+				font-weight: 700;
+				letter-spacing: 0.04em;
+				text-transform: uppercase;
+				padding: 0.45em 1em;
+				border: 1px solid rgba(240, 192, 96, 0.55);
+				border-radius: 999px;
+				transition: background 0.15s ease, color 0.15s ease;
+			}
+			.jump-nav a:hover,
+			.jump-nav a:focus-visible {
+				background: #f0c060;
+				color: #1a2744;
+			}
+			.jump-nav a::after {
+				content: ' ↓';
+				color: #f0c060;
+			}
+			.jump-nav a:hover::after,
+			.jump-nav a:focus-visible::after {
+				color: #1a2744;
+			}
+
+			.section-head {
+				display: flex;
+				align-items: baseline;
+				justify-content: space-between;
+				gap: 1em;
+				margin-bottom: 0.9em;
+			}
+			.section-head .section-title {
+				margin-bottom: 0;
+			}
+			.back-to-top {
+				font-size: 0.75em;
+				color: rgb(var(--gray));
+				text-decoration: none;
+				white-space: nowrap;
+			}
+			.back-to-top:hover {
+				color: #1a2744;
+				text-decoration: underline;
+			}
+
+			.standings-grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+				gap: 1.25em;
+				align-items: start;
+			}
+			.standings-card {
+				background: white;
+				border-radius: 10px;
+				box-shadow: var(--box-shadow);
+				border: 1px solid rgb(var(--gray-light));
+				border-left: 4px solid #1a2744;
+				padding: 1.1em 1.25em 0.9em;
+			}
+			.standings-head {
+				display: flex;
+				align-items: baseline;
+				flex-wrap: wrap;
+				gap: 0.5em;
+				margin-bottom: 0.6em;
+			}
+			.standings-head .league-badge {
+				margin-bottom: 0;
+			}
+			.standings-title {
+				font-weight: 700;
+				color: rgb(var(--black));
+			}
+			.standings-season {
+				font-size: 0.8em;
+				color: rgb(var(--gray));
+				margin-left: auto;
+			}
+			.standings-table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.85em;
+				margin: 0;
+			}
+			.standings-table th,
+			.standings-table td {
+				padding: 0.35em 0.4em;
+				text-align: right;
+				white-space: nowrap;
+				border: none;
+			}
+			.standings-table th:first-child,
+			.standings-table td:first-child {
+				text-align: left;
+				white-space: normal;
+				padding-left: 0.5em;
+			}
+			.standings-table th {
+				font-size: 0.8em;
+				color: rgb(var(--gray));
+				text-transform: uppercase;
+				letter-spacing: 0.04em;
+				border-bottom: 2px solid rgb(var(--gray-light));
+			}
+			.standings-table td {
+				color: rgb(var(--gray-dark));
+				border-bottom: 1px solid #eef1f7;
+			}
+			.standings-table tr:last-child td {
+				border-bottom: none;
+			}
+			.standings-table tr.followed td {
+				background: #fdf3dc;
+				color: #1a2744;
+				font-weight: 700;
+			}
+			.standings-table tr.followed td:first-child {
+				box-shadow: inset 3px 0 0 #f0c060;
+			}
+			.standings-table .rank {
+				display: inline-block;
+				min-width: 1.4em;
+				color: rgb(var(--gray));
+				font-weight: 400;
+			}
+			.team-abbr {
+				display: none;
+			}
+
 			@media (max-width: 720px) {
 				.page-header h1 {
 					font-size: 1.953em;
+				}
+				.jump-nav {
+					gap: 0.5em;
+				}
+				.jump-nav a {
+					font-size: 0.75em;
+					padding: 0.4em 0.8em;
+				}
+				.standings-grid {
+					grid-template-columns: 1fr;
+				}
+				.standings-card {
+					padding: 1em 0.9em 0.8em;
+				}
+				/* Pro-league tables have 4–5 stat columns; use abbreviations so
+				   they fit a phone screen without sideways scrolling. */
+				.standings-card.compact .team-full {
+					display: none;
+				}
+				.standings-card.compact .team-abbr {
+					display: inline;
 				}
 			}
 		</style>
@@ -310,6 +492,9 @@ const initialData = { scoreboard, players };
 						))
 					}
 				</div>
+				<nav class="jump-nav" aria-label="Jump to section">
+					{jumpLinks.map((l) => <a href={l.href}>{l.label}</a>)}
+				</nav>
 			</div>
 
 			<div class="filters" id="team-filters">
@@ -324,22 +509,82 @@ const initialData = { scoreboard, players };
 			</div>
 
 			<section class="block" id="live-block">
-				<p class="section-title">Live Now</p>
+				<h2 class="section-title">Live Now</h2>
 				<div id="live-container"></div>
 			</section>
 
-			<section class="block">
-				<p class="section-title">Upcoming Games</p>
+			<section class="block" id="upcoming">
+				<div class="section-head">
+					<h2 class="section-title">Upcoming Games</h2>
+					<a class="back-to-top" href="#top">↑ Top</a>
+				</div>
 				<div id="upcoming-container"></div>
 			</section>
 
-			<section class="block">
-				<p class="section-title">Recent Results</p>
+			<section class="block" id="results">
+				<div class="section-head">
+					<h2 class="section-title">Recent Results</h2>
+					<a class="back-to-top" href="#top">↑ Top</a>
+				</div>
 				<div id="recent-container"></div>
 			</section>
 
-			<section class="block">
-				<p class="section-title">Favorite Players</p>
+			<section class="block" id="standings">
+				<div class="section-head">
+					<h2 class="section-title">Standings</h2>
+					<a class="back-to-top" href="#top">↑ Top</a>
+				</div>
+				{
+					standings.tables.length ? (
+						<div class="standings-grid">
+							{standings.tables.map((t) => (
+								<div
+									class:list={['standings-card', { compact: t.columns.length >= 4 }]}
+									data-team={t.teams[0]}
+								>
+									<div class="standings-head">
+										<span class="league-badge">{t.league}</span>
+										<span class="standings-title">{t.title}</span>
+										{t.season && <span class="standings-season">{t.season}</span>}
+									</div>
+									<table class="standings-table">
+										<thead>
+											<tr>
+												<th scope="col">Team</th>
+												{t.columns.map((c) => (
+													<th scope="col">{c}</th>
+												))}
+											</tr>
+										</thead>
+										<tbody>
+											{t.rows.map((r, i) => (
+												<tr class:list={{ followed: r.followed }}>
+													<td>
+														<span class="rank">{i + 1}</span>
+														<span class="team-full">{r.name}</span>
+														<span class="team-abbr">{r.abbrev}</span>
+													</td>
+													{r.values.map((v) => (
+														<td>{v}</td>
+													))}
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</div>
+							))}
+						</div>
+					) : (
+						<div class="empty-state">Standings unavailable right now.</div>
+					)
+				}
+			</section>
+
+			<section class="block" id="players">
+				<div class="section-head">
+					<h2 class="section-title">Favorite Players</h2>
+					<a class="back-to-top" href="#top">↑ Top</a>
+				</div>
 				<div id="players-container" class="cards-grid"></div>
 			</section>
 		</main>
@@ -536,7 +781,7 @@ const initialData = { scoreboard, players };
 
 			function applyFilter() {
 				const showAll = activeTeams.has('all') || activeTeams.size === 0;
-				document.querySelectorAll<HTMLElement>('.game-card, .live-banner, .player-card').forEach((el) => {
+				document.querySelectorAll<HTMLElement>('.game-card, .live-banner, .player-card, .standings-card').forEach((el) => {
 					const team = el.dataset.team;
 					const visible = showAll || (team ? activeTeams.has(team) : true);
 					el.style.display = visible ? '' : 'none';
