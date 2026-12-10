@@ -44,4 +44,40 @@ import HeaderLink from './HeaderLink.astro';
 		text-decoration: none;
 		border-bottom-color: var(--accent);
 	}
+	/* Phone layout: title on its own line, links in one evenly spaced row.
+	   Desktop (wider than 720px) is untouched. */
+	@media (max-width: 720px) {
+		header {
+			padding: 0 0.75em;
+		}
+		nav {
+			flex-direction: column;
+			align-items: stretch;
+		}
+		h2 {
+			text-align: center;
+			font-size: 1.1em;
+			white-space: nowrap;
+		}
+		nav h2 a {
+			display: inline-block;
+			padding: 0.6em 0 0.15em;
+			border-bottom: none;
+		}
+		.internal-links {
+			display: flex;
+			justify-content: space-between;
+			overflow-x: auto;
+			white-space: nowrap;
+			scrollbar-width: none;
+		}
+		.internal-links::-webkit-scrollbar {
+			display: none;
+		}
+		nav a {
+			padding: 0.5em 0.4em 0.55em;
+			font-size: 0.9em;
+			border-bottom-width: 3px;
+		}
+	}
 </style>
