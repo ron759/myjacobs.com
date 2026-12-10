@@ -7,7 +7,7 @@ const ESPN_STANDINGS = 'https://site.api.espn.com/apis/v2/sports';
 // ---------- MLB ----------
 
 async function fetchMlbStandings(season: number): Promise<any[]> {
-	const url = `${MLB_API}/standings?leagueId=103,104&season=${season}&standingsTypes=regularSeason&hydrate=division`;
+	const url = `${MLB_API}/standings?leagueId=103,104&season=${season}&standingsTypes=regularSeason&hydrate=division,team`;
 	const res = await fetch(url);
 	if (!res.ok) return [];
 	const data = await res.json();
@@ -41,7 +41,7 @@ export async function getMlbStandings(
 				const rows: StandingsRow[] = [...r.teamRecords]
 					.sort((a: any, b: any) => Number(a.divisionRank) - Number(b.divisionRank))
 					.map((t: any) => ({
-						name: t.team?.name ?? '',
+						name: t.team?.teamName ?? t.team?.name ?? '',
 						abbrev: t.team?.abbreviation ?? mlbAbbrev(t.team?.name ?? ''),
 						values: [
 							String(t.wins ?? '—'),
@@ -105,7 +105,7 @@ export async function getNhlStandings(
 					.map((t) => t.name),
 				columns: ['GP', 'W', 'L', 'OT', 'PTS'],
 				rows: inDiv.map((s) => ({
-					name: s.teamName?.default ?? s.teamAbbrev?.default ?? '',
+					name: s.teamCommonName?.default ?? s.teamName?.default ?? s.teamAbbrev?.default ?? '',
 					abbrev: s.teamAbbrev?.default ?? '',
 					values: [s.gamesPlayed, s.wins, s.losses, s.otLosses, s.points].map((v) =>
 						String(v ?? '—')
@@ -164,7 +164,7 @@ export async function getNflStandings(
 						.map((t) => t.name),
 					columns: ['W-L', 'PCT', 'DIV', 'GB'],
 					rows: entries.map((e: any) => ({
-						name: e.team?.displayName ?? '',
+						name: e.team?.shortDisplayName ?? e.team?.displayName ?? '',
 						abbrev: e.team?.abbreviation ?? '',
 						values: [
 							espnDisplay(e, 'total'),
@@ -197,7 +197,7 @@ export async function getCollegeConferenceStandings(
 		if (entries.length === 0) return [];
 		const ids = new Set(teams.map((t) => t.id));
 		const year: number = data.season?.year ?? new Date().getFullYear();
-		const conf: string = data.abbreviation ?? data.shortName ?? data.name ?? 'Conference';
+		const conf: string = (data.abbreviation ?? data.shortName ?? data.name ?? 'Conference').toUpperCase();
 		const sport = league === 'CFB' ? 'Football' : "Men's Basketball";
 
 		const sorted = [...entries].sort(
