@@ -198,7 +198,7 @@ export async function getCollegeConferenceStandings(
 		const ids = new Set(teams.map((t) => t.id));
 		const year: number = data.season?.year ?? new Date().getFullYear();
 		const conf: string = (data.abbreviation ?? data.shortName ?? data.name ?? 'Conference').toUpperCase();
-		const sport = league === 'CFB' ? 'Football' : "Men's Basketball";
+		const sport = league === 'CFB' ? 'Football' : 'Basketball';
 
 		const sorted = [...entries].sort(
 			(a, b) => (espnNum(a, 'playoffseed') || 99) - (espnNum(b, 'playoffseed') || 99)
