@@ -1,7 +1,7 @@
 ---
 title: 'Hawaii week one - Oahu'
 description: 'Honolulu, Pearl Harbor, Dole and beaches'
-pubDate: 'June 4, 2026'
+pubDate: 2026-06-04
 ---
 
 Our first trip to Hawaii started with an early flight out of BNA on Saturday, May 16th. We were supposed to fly Delta, but due to constant flight changes we switched to Southwest. This was our first flight with them since they started assigning seats. We went for the extra leg room seats which meant we got Group 1 boarding. This also came with 2 checked bags...which we needed. :)
