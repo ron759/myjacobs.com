@@ -1,7 +1,7 @@
 ---
 title: 'Hawaii week two - Big Island'
 description: "Volcano's, beaches, coffee and more"
-pubDate: 'July 8, 2026'
+pubDate: 2026-07-08
 ---
 
 The second week of our trip was to the Big Island. Such a different vibe than Oahu and no big cities like Honolulu. Lots of open fields covered in lava rock. More mountains and lush vegetation. Our condo for this stay was called Royal Sea Cliff in the Kona Coast area and it lived up to its name, sitting right on the water on a small cliff. The best part was the view from our patio each night. Sunsets galore.
