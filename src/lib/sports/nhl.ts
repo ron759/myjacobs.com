@@ -12,7 +12,10 @@ const WINDOW_FUTURE_MS = 21 * 24 * 3600 * 1000;
 export async function getNhlTeamGames(abbrev: string, teamName: string): Promise<GameInfo[]> {
 	try {
 		const res = await fetch(`${NHL_API}/club-schedule-season/${abbrev}/now`);
-		if (!res.ok) return [];
+		if (!res.ok) {
+			console.warn(`NHL schedule ${abbrev}: HTTP ${res.status}`);
+			return [];
+		}
 		const data = await res.json();
 		const games: GameInfo[] = [];
 		const now = Date.now();
@@ -57,7 +60,8 @@ export async function getNhlTeamGames(abbrev: string, teamName: string): Promise
 			});
 		}
 		return games;
-	} catch {
+	} catch (err) {
+		console.warn(`NHL schedule ${abbrev} failed:`, err);
 		return [];
 	}
 }
