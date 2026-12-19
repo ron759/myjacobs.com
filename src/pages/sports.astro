@@ -174,6 +174,50 @@ const initialData = { scoreboard, players };
 				font-size: 0.85em;
 				color: #c8d4e8;
 			}
+			.live-updated {
+				font-size: 0.78em;
+				color: rgb(var(--gray));
+				margin: -0.4em 0 0.8em;
+			}
+			.live-score.score-changed {
+				animation: score-flash 2.5s ease-out;
+			}
+			@keyframes score-flash {
+				0% {
+					color: white;
+					text-shadow: 0 0 12px #f0c060;
+					transform: scale(1.15);
+				}
+				100% {
+					color: #f0c060;
+					text-shadow: none;
+					transform: scale(1);
+				}
+			}
+			.player-game-line {
+				margin-top: 0.8em;
+				padding-top: 0.7em;
+				border-top: 1px dashed rgb(var(--gray-light));
+			}
+			.player-game-head {
+				font-size: 0.72em;
+				font-weight: 700;
+				text-transform: uppercase;
+				letter-spacing: 0.06em;
+				color: rgb(var(--gray));
+				margin-bottom: 0.45em;
+			}
+			.player-game-head.is-live {
+				color: #b8860b;
+			}
+			.player-game-head .live-dot {
+				width: 0.5em;
+				height: 0.5em;
+				margin-right: 0.35em;
+			}
+			.player-game-line .stat-chip {
+				background: #fff7e0;
+			}
 
 			.date-group {
 				margin-bottom: 1.75em;
@@ -509,6 +553,7 @@ const initialData = { scoreboard, players };
 
 			<section class="block" id="live-block">
 				<h2 class="section-title">Live Now</h2>
+				<p class="live-updated" id="live-updated"></p>
 				<div id="live-container"></div>
 			</section>
 
@@ -620,11 +665,22 @@ const initialData = { scoreboard, players };
 				stats: PlayerStatLine[];
 				updatedAt: string;
 			}
+			interface LivePlayerLine {
+				name: string;
+				team: string;
+				league: string;
+				gameId: string;
+				gameStatus: 'live' | 'final';
+				opponent: string;
+				stats: PlayerStatLine[];
+			}
 			interface Scoreboard {
 				upcoming: GameInfo[];
 				recent: GameInfo[];
 				live: GameInfo[];
 				hasLive: boolean;
+				playerLines?: LivePlayerLine[];
+				startingNow?: boolean;
 				generatedAt: string;
 			}
 			interface PlayersPayload {
@@ -632,13 +688,33 @@ const initialData = { scoreboard, players };
 				generatedAt: string;
 			}
 
-			const LIVE_POLL_MS = 40_000;
+			// How often to check for new scores. During a game the page checks
+			// every 30 seconds and only redraws what changed, so nothing jumps
+			// around. Between games it checks every 10 minutes, and wakes up on
+			// its own when the next game is due to start. A hidden tab doesn't
+			// check at all; it catches up as soon as you come back to it.
+			const LIVE_POLL_MS = 30_000;
 			const IDLE_POLL_MS = 10 * 60_000;
+			// Right around a start time the APIs can lag a minute or two before
+			// a game shows as live, so check at this pace until it does.
+			const STARTING_POLL_MS = 60_000;
 			const PLAYERS_REFRESH_MS = 30 * 60_000;
+			// Season totals catch up a little while after a game ends.
+			const PLAYERS_AFTER_FINAL_MS = 12 * 60_000;
+			const MAX_BACKOFF_MS = 5 * 60_000;
 
 			let activeTeams = new Set<string>(['all']);
 			let pollTimer: ReturnType<typeof setTimeout> | null = null;
 			let lastPlayersFetch = 0;
+			let lastScoreboardFetch = 0;
+			let failures = 0;
+			let inFlight = false;
+			let latestScoreboard: Scoreboard | null = null;
+			let latestPlayers: PlayersPayload | null = null;
+			let scoreboardSig = '';
+			let playersSig = '';
+			let prevLiveScores = new Map<string, string>();
+			let playersAfterFinalTimer: ReturnType<typeof setTimeout> | null = null;
 
 			function fmtTime(iso: string): string {
 				try {
@@ -755,27 +831,51 @@ const initialData = { scoreboard, players };
 						<div class="live-matchup">${esc(g.team)} ${vs} ${esc(g.opponent)}</div>
 						<div class="live-detail">${esc(g.statusDetail ?? '')}${g.broadcast ? ' · ' + esc(g.broadcast) : ''}</div>
 					</div>
-					<div class="live-score">${g.teamScore ?? '–'}–${g.opponentScore ?? '–'}</div>
+					<div class="live-score" data-game="${esc(g.id + '|' + g.team)}">${g.teamScore ?? '–'}–${g.opponentScore ?? '–'}</div>
 				`;
 				return g.link
 					? `<a class="live-banner" data-team="${esc(g.team)}" href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
 					: `<div class="live-banner" data-team="${esc(g.team)}">${inner}</div>`;
 			}
 
-			function playerCardHtml(p: PlayerInfo): string {
-				const chips = p.stats
+			function chipsHtml(stats: PlayerStatLine[]): string {
+				return stats
 					.map(
 						(s) =>
 							`<div class="stat-chip"><span class="stat-value">${esc(s.value)}</span><span class="stat-label">${esc(s.label)}</span></div>`
 					)
 					.join('');
+			}
+
+			function gameLineHtml(line: LivePlayerLine): string {
+				const head =
+					line.gameStatus === 'live'
+						? `<div class="player-game-head is-live"><span class="live-dot"></span>Live vs ${esc(line.opponent)}</div>`
+						: `<div class="player-game-head">Final vs ${esc(line.opponent)}</div>`;
+				return `<div class="player-game-line">${head}<div class="player-stats">${chipsHtml(line.stats)}</div></div>`;
+			}
+
+			function playerCardHtml(p: PlayerInfo, line?: LivePlayerLine): string {
+				const chips = chipsHtml(p.stats);
 				return `
 					<div class="player-card" data-team="${esc(p.team)}">
 						<div class="player-name">${esc(p.name)}</div>
 						<div class="player-team">${esc(p.team)}${p.position ? ' · ' + esc(p.position) : ''}</div>
 						<div class="player-stats">${chips || '<span class="game-meta">Stats unavailable right now</span>'}</div>
+						${line ? gameLineHtml(line) : ''}
 					</div>
 				`;
+			}
+
+			// One line per player: a live game wins over a finished one.
+			function linesByPlayer(lines: LivePlayerLine[] | undefined): Map<string, LivePlayerLine> {
+				const map = new Map<string, LivePlayerLine>();
+				for (const l of lines ?? []) {
+					const key = `${l.name}|${l.team}`;
+					const prev = map.get(key);
+					if (!prev || (prev.gameStatus === 'final' && l.gameStatus === 'live')) map.set(key, l);
+				}
+				return map;
 			}
 
 			function applyFilter() {
@@ -793,6 +893,12 @@ const initialData = { scoreboard, players };
 					);
 					group.style.display = anyVisible ? '' : 'none';
 				});
+			}
+
+			// Everything that shows on the page, minus the timestamp, so a poll
+			// that brings nothing new doesn't touch the page at all.
+			function sigOf(data: Scoreboard): string {
+				return JSON.stringify([data.live, data.upcoming, data.recent, data.playerLines ?? []]);
 			}
 
 			function renderScoreboard(data: Scoreboard) {
@@ -819,27 +925,114 @@ const initialData = { scoreboard, players };
 				applyFilter();
 			}
 
-			function renderPlayers(data: PlayersPayload) {
+			// Briefly light up a live score that just changed.
+			function flashChangedScores(data: Scoreboard) {
+				const next = new Map<string, string>();
+				for (const g of data.live) {
+					next.set(`${g.id}|${g.team}`, `${g.teamScore ?? ''}-${g.opponentScore ?? ''}`);
+				}
+				document.querySelectorAll<HTMLElement>('#live-container .live-score').forEach((el) => {
+					const key = el.dataset.game ?? '';
+					const before = prevLiveScores.get(key);
+					if (before !== undefined && before !== next.get(key)) el.classList.add('score-changed');
+				});
+				prevLiveScores = next;
+			}
+
+			function renderPlayers() {
+				if (!latestPlayers) return;
+				const lines = linesByPlayer(latestScoreboard?.playerLines);
+				const sig = JSON.stringify([latestPlayers.players, [...lines.entries()]]);
+				if (sig === playersSig) return;
+				playersSig = sig;
 				const container = document.getElementById('players-container')!;
-				container.innerHTML = data.players.length
-					? data.players.map(playerCardHtml).join('')
+				container.innerHTML = latestPlayers.players.length
+					? latestPlayers.players.map((p) => playerCardHtml(p, lines.get(`${p.name}|${p.team}`))).join('')
 					: '<div class="empty-state">Player stats unavailable right now.</div>';
 				applyFilter();
 			}
 
-			function scheduleNextPoll(hasLive: boolean) {
+			function updateLiveNote() {
+				const el = document.getElementById('live-updated');
+				if (!el || !latestScoreboard) return;
+				const at = new Intl.DateTimeFormat('en-US', {
+					timeZone: 'America/Chicago',
+					hour: 'numeric',
+					minute: '2-digit',
+				}).format(new Date(latestScoreboard.generatedAt));
+				el.textContent = `Scores update on their own every 30 seconds · last update ${at}`;
+			}
+
+			function applyScoreboard(data: Scoreboard) {
+				const before = latestScoreboard;
+				latestScoreboard = data;
+				const sig = sigOf(data);
+				if (sig !== scoreboardSig) {
+					scoreboardSig = sig;
+					renderScoreboard(data);
+					flashChangedScores(data);
+					renderPlayers();
+				}
+				updateLiveNote();
+
+				// A game that was live just ended: season totals will move, so
+				// pull fresh player stats once they've had time to catch up.
+				const ended = before?.live.some((g) => !data.live.some((n) => n.id === g.id));
+				if (ended) {
+					if (playersAfterFinalTimer) clearTimeout(playersAfterFinalTimer);
+					playersAfterFinalTimer = setTimeout(pollPlayers, PLAYERS_AFTER_FINAL_MS);
+				}
+			}
+
+			// When to check next, given what's on the board.
+			function nextDelay(): number {
+				const data = latestScoreboard;
+				let delay = data?.hasLive ? LIVE_POLL_MS : IDLE_POLL_MS;
+				if (data && !data.hasLive) {
+					const now = Date.now();
+					const starts = data.upcoming
+						.map((g) => new Date(g.startTimeUTC).getTime())
+						.filter((t) => !Number.isNaN(t));
+					if (starts.length) {
+						// Wake up just after the next game is due to start.
+						const until = Math.min(...starts) - now;
+						delay = Math.min(delay, Math.max(until + 15_000, LIVE_POLL_MS));
+					}
+					// A game's start time passed but it isn't live yet: keep an
+					// eye out at a quicker pace until it flips.
+					if (data.startingNow) delay = Math.min(delay, STARTING_POLL_MS);
+				}
+				if (failures > 0) {
+					// Back off on errors, but stay near live pace during a game and
+					// never wait longer than the normal between-games pace.
+					const base = data?.hasLive ? LIVE_POLL_MS : delay;
+					delay = Math.min(base * 2 ** (failures - 1), data?.hasLive ? MAX_BACKOFF_MS : IDLE_POLL_MS);
+				}
+				return delay;
+			}
+
+			function scheduleNextPoll() {
 				if (pollTimer) clearTimeout(pollTimer);
-				pollTimer = setTimeout(pollScoreboard, hasLive ? LIVE_POLL_MS : IDLE_POLL_MS);
+				pollTimer = null;
+				if (document.visibilityState === 'hidden') return; // resumes on return
+				pollTimer = setTimeout(pollScoreboard, nextDelay());
 			}
 
 			async function pollScoreboard() {
+				if (inFlight) return;
+				inFlight = true;
 				try {
 					const res = await fetch('/api/sports/scoreboard.json', { cache: 'no-store' });
+					if (!res.ok) throw new Error(`HTTP ${res.status}`);
 					const data: Scoreboard = await res.json();
-					renderScoreboard(data);
-					scheduleNextPoll(data.hasLive);
+					lastScoreboardFetch = Date.now();
+					failures = 0;
+					applyScoreboard(data);
 				} catch {
-					scheduleNextPoll(false);
+					failures++;
+				} finally {
+					inFlight = false;
+					scheduleNextPoll();
 				}
 			}
 
@@ -847,8 +1040,9 @@ const initialData = { scoreboard, players };
 				lastPlayersFetch = Date.now();
 				try {
 					const res = await fetch('/api/sports/players.json', { cache: 'no-store' });
-					const data: PlayersPayload = await res.json();
-					renderPlayers(data);
+					if (!res.ok) return;
+					latestPlayers = (await res.json()) as PlayersPayload;
+					renderPlayers();
 				} catch {
 					// keep showing whatever we already have
 				}
@@ -878,25 +1072,35 @@ const initialData = { scoreboard, players };
 
 			function init() {
 				const raw = document.getElementById('sports-initial-data')?.textContent;
+				initFilters();
 				if (raw) {
 					const initial = JSON.parse(raw) as { scoreboard: Scoreboard; players: PlayersPayload };
-					renderScoreboard(initial.scoreboard);
-					renderPlayers(initial.players);
+					latestPlayers = initial.players;
+					applyScoreboard(initial.scoreboard);
+					renderPlayers();
 					lastPlayersFetch = Date.now();
-					scheduleNextPoll(initial.scoreboard.hasLive);
+					lastScoreboardFetch = Date.now();
+					scheduleNextPoll();
 				} else {
 					pollScoreboard();
 					pollPlayers();
 				}
-				initFilters();
 
 				document.addEventListener('visibilitychange', () => {
-					if (document.visibilityState !== 'visible') return;
-					pollScoreboard();
+					if (document.visibilityState !== 'visible') {
+						if (pollTimer) clearTimeout(pollTimer);
+						pollTimer = null;
+						return;
+					}
+					// Back on the page: catch up right away if it's been a bit,
+					// otherwise just pick the schedule back up.
+					if (Date.now() - lastScoreboardFetch > LIVE_POLL_MS / 2) pollScoreboard();
+					else scheduleNextPoll();
 					if (Date.now() - lastPlayersFetch > PLAYERS_REFRESH_MS) pollPlayers();
 				});
 
 				setInterval(() => {
+					if (document.visibilityState === 'hidden') return;
 					if (Date.now() - lastPlayersFetch > PLAYERS_REFRESH_MS) pollPlayers();
 				}, 5 * 60_000);
 			}

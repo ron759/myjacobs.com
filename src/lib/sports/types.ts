@@ -33,11 +33,28 @@ export interface PlayerInfo {
 	updatedAt: string;
 }
 
+// A favorite player's line from one game (in progress, or just finished),
+// pulled from that game's box score.
+export interface LivePlayerLine {
+	name: string;
+	team: string;
+	league: League;
+	gameId: string;
+	gameStatus: 'live' | 'final';
+	opponent: string;
+	stats: PlayerStatLine[];
+}
+
 export interface Scoreboard {
 	upcoming: GameInfo[];
 	recent: GameInfo[];
 	live: GameInfo[];
 	hasLive: boolean;
+	// Favorite players' lines from games that are live or finished in the
+	// last few hours. Optional so older cached payloads still parse.
+	playerLines?: LivePlayerLine[];
+	// A game's start time has passed but the APIs don't show it live yet.
+	startingNow?: boolean;
 	generatedAt: string;
 }
 

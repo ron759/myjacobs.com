@@ -14,6 +14,7 @@ import {
 import { getMlbPlayerStats, getMlbTeamGames } from './mlb';
 import { getNhlPlayerStats, getNhlTeamGames } from './nhl';
 import { getCbbPlayerStats, getEspnTeamGames, getNflPlayerStats } from './espn';
+import { getPlayerLines } from './live';
 import {
 	getCollegeConferenceStandings,
 	getMlbStandings,
@@ -31,6 +32,14 @@ import type {
 import { withTimeout } from './util';
 
 const FETCH_TIMEOUT_MS = 8000;
+
+// Scoreboard cache lifetimes. While a game is on, keep it short so scores
+// move. Otherwise a couple of minutes is fine, except right around a start
+// time, so a game shows as live soon after it begins.
+const LIVE_CACHE_MS = 20_000;
+const IDLE_CACHE_MS = 120_000;
+// Keep showing a favorite player's line for a while after the game ends.
+const RECENT_LINES_WINDOW_MS = 8 * 3600 * 1000;
 
 // Tiny in-memory cache. Serverless instances get reused between nearby
 // requests, so this cuts down on hammering the upstream APIs without
@@ -73,18 +82,39 @@ export async function getScoreboard(): Promise<Scoreboard> {
 		.sort((a, b) => new Date(b.startTimeUTC).getTime() - new Date(a.startTimeUTC).getTime())
 		.slice(0, 8);
 
+	// The same game can appear once per followed team (e.g. Braves vs Cubs),
+	// which is fine: each copy carries its own team's favorite players.
+	const linesFor = allGames.filter(
+		(g) =>
+			g.status === 'live' ||
+			(g.status === 'final' && now - new Date(g.startTimeUTC).getTime() < RECENT_LINES_WINDOW_MS)
+	);
+	const playerLines = linesFor.length > 0 ? await getPlayerLines(linesFor) : [];
+
+	// A game whose start time has passed but isn't marked live yet is about
+	// to flip, so check again soon.
+	const startingNow = allGames.some((g) => {
+		const t = new Date(g.startTimeUTC).getTime();
+		return g.status === 'scheduled' && t < now && now - t < 30 * 60 * 1000;
+	});
+
 	const scoreboard: Scoreboard = {
 		live,
 		upcoming,
 		recent,
 		hasLive: live.length > 0,
+		playerLines,
+		startingNow,
 		generatedAt: new Date().toISOString(),
 	};
 
-	scoreboardCache = {
-		data: scoreboard,
-		expires: Date.now() + (scoreboard.hasLive ? 20_000 : 120_000),
-	};
+	let ttl = scoreboard.hasLive || startingNow ? LIVE_CACHE_MS : IDLE_CACHE_MS;
+	const nextStart = upcoming[0] ? new Date(upcoming[0].startTimeUTC).getTime() : NaN;
+	if (!Number.isNaN(nextStart)) {
+		ttl = Math.min(ttl, Math.max(LIVE_CACHE_MS, nextStart - Date.now()));
+	}
+
+	scoreboardCache = { data: scoreboard, expires: Date.now() + ttl };
 
 	return scoreboard;
 }
