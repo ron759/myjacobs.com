@@ -29,7 +29,7 @@ type CloudinaryResource = {
 // To show a different name without renaming the folder, add it here.
 // The album's web address still follows the folder name.
 const ALBUM_NAME_FIXES: Record<string, string> = {
-	'2026-Chrismas 2026': 'Christmas 2026',
+	'2026-Chrismas 2026': 'Christmas', // the year label above it already says 2026
 };
 
 /** Year and display name for a folder like "2026-Bahamas". */
