@@ -3,6 +3,23 @@ import { isNationalBroadcast, toDateStr } from './util';
 
 const MLB_API = 'https://statsapi.mlb.com/api/v1';
 
+// broadcasts(all) mixes radio, Spanish feeds and both teams' local TV, and
+// the first entry is often a radio station. Pick an English TV channel:
+// national first, then our team's side, then anything on TV.
+function pickMlbBroadcast(
+	broadcasts: any[] | undefined,
+	isHome: boolean
+): { name?: string; national: boolean } {
+	const tv = (broadcasts ?? []).filter(
+		(b) => b?.type === 'TV' && (!b.language || b.language === 'en') && b.name
+	);
+	const national = tv.find((b) => b.isNational);
+	if (national) return { name: national.name, national: true };
+	const side = isHome ? 'home' : 'away';
+	const ours = tv.find((b) => b.homeAway === side) ?? tv[0];
+	return { name: ours?.name, national: false };
+}
+
 export async function getMlbTeamGames(teamId: number, teamName: string): Promise<GameInfo[]> {
 	const today = new Date();
 	const start = new Date(today);
@@ -30,7 +47,8 @@ export async function getMlbTeamGames(teamId: number, teamName: string): Promise
 				else if (abstractState === 'Final') status = 'final';
 				if (/postpon/i.test(detailedState)) status = 'postponed';
 
-				const broadcast: string | undefined = g.broadcasts?.[0]?.name;
+				const picked = pickMlbBroadcast(g.broadcasts, isHome);
+				const broadcast = picked.name;
 
 				games.push({
 					id: `mlb-${g.gamePk}`,
@@ -41,7 +59,7 @@ export async function getMlbTeamGames(teamId: number, teamName: string): Promise
 					startTimeUTC: g.gameDate,
 					venue: g.venue?.name,
 					broadcast,
-					isNationalTV: isNationalBroadcast(broadcast),
+					isNationalTV: picked.national || isNationalBroadcast(broadcast),
 					link: `https://www.mlb.com/gameday/${g.gamePk}`,
 					status,
 					statusDetail: detailedState || undefined,
@@ -56,19 +74,25 @@ export async function getMlbTeamGames(teamId: number, teamName: string): Promise
 	}
 }
 
+async function fetchMlbHittingStat(id: number, season: number): Promise<any | undefined> {
+	const url = `${MLB_API}/people/${id}/stats?stats=season&group=hitting&season=${season}`;
+	const res = await fetch(url);
+	if (!res.ok) return undefined;
+	const data = await res.json();
+	return data.stats?.[0]?.splits?.[0]?.stat;
+}
+
 export async function getMlbPlayerStats(
 	id: number,
 	name: string,
 	team: string
 ): Promise<PlayerInfo | null> {
-	const season = new Date().getFullYear();
-	const url = `${MLB_API}/people/${id}/stats?stats=season&group=hitting&season=${season}`;
-
 	try {
-		const res = await fetch(url);
-		if (!res.ok) return null;
-		const data = await res.json();
-		const stat = data.stats?.[0]?.splits?.[0]?.stat;
+		// From New Year's Day until Opening Day the new season has no stats
+		// yet, so fall back to last season instead of showing a blank card.
+		const season = new Date().getFullYear();
+		const stat =
+			(await fetchMlbHittingStat(id, season)) ?? (await fetchMlbHittingStat(id, season - 1));
 		const stats: PlayerStatLine[] = stat
 			? [
 					{ label: 'AVG', value: String(stat.avg ?? '—') },
