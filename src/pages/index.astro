@@ -1,10 +1,15 @@
 ---
+// Built once at deploy time; a new post or edit redeploys the site.
+export const prerender = true;
 import BaseHead from '../components/BaseHead.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { SITE_TITLE, SITE_DESCRIPTION } from '../consts';
 import { getCollection } from 'astro:content';
 import FormattedDate from '../components/FormattedDate.astro';
+import { photoAttrs } from '../lib/images.mjs';
+
+const hero = photoAttrs('/family-mural.jpg');
 
 const posts = (await getCollection('blog'))
 	.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
@@ -235,7 +240,12 @@ const posts = (await getCollection('blog'))
 
 			<!-- Hero photo -->
 			<div class="hero-photo">
-				<img src="/family-mural.jpg" alt="The Jacobs Family mural" />
+				<img
+					{...hero}
+					alt="The Jacobs Family mural"
+					fetchpriority="high"
+					decoding="async"
+				/>
 			</div>
 
 			<!-- Hero info band -->

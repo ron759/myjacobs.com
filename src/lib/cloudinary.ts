@@ -25,6 +25,25 @@ type CloudinaryResource = {
 	context?: { custom?: { caption?: string; alt?: string } };
 };
 
+// Album names come from the Cloudinary folder names ("2026-Bahamas").
+// To show a different name without renaming the folder, add it here.
+// The album's web address still follows the folder name.
+const ALBUM_NAME_FIXES: Record<string, string> = {
+	'2026-Chrismas 2026': 'Christmas 2026',
+};
+
+/** Year and display name for a folder like "2026-Bahamas". */
+export function parseAlbumFolder(folder: string): { year: string; name: string } {
+	const dashIndex = folder.indexOf('-');
+	const year = dashIndex > -1 ? folder.slice(0, dashIndex) : '';
+	const name = ALBUM_NAME_FIXES[folder]
+		?? (dashIndex > -1 ? folder.slice(dashIndex + 1).replace(/-/g, ' ') : folder);
+	return { year, name };
+}
+
+/** Gallery pages are cached on Vercel's CDN for 5 minutes, so new photos show within about 5 minutes. */
+export const GALLERY_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=86400';
+
 function credentials() {
 	return btoa(`${API_KEY}:${API_SECRET}`);
 }
@@ -79,9 +98,9 @@ export async function getAlbums(): Promise<{ albums: Album[]; error: string }> {
 
 		// 3. Build albums
 		const albums: Album[] = folders.map((f) => {
-			const dashIndex = f.name.indexOf('-');
-			const year = dashIndex > -1 ? f.name.slice(0, dashIndex) : f.name;
-			const name = dashIndex > -1 ? f.name.slice(dashIndex + 1).replace(/-/g, ' ') : f.name;
+			const parsed = parseAlbumFolder(f.name);
+			const year = parsed.year || f.name;
+			const name = parsed.name;
 
 			// Filter resources that actually belong to this folder
 			const folderResources = allResources.filter(r => r.asset_folder === f.path);

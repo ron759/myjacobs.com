@@ -5,11 +5,21 @@ import { defineConfig, fontProviders } from 'astro/config';
 import vercel from '@astrojs/vercel';
 import react from '@astrojs/react';
 import keystatic from '@keystatic/astro';
+import { satteri } from '@astrojs/markdown-satteri';
+import { blogImagesPlugin } from './src/lib/images.mjs';
 
 export default defineConfig({
 	site: 'https://myjacobs.com',
 	output: 'server',
-	adapter: vercel(),
+	adapter: vercel({
+		// Vercel Web Analytics (enabled in the Vercel project) needs this script on every page.
+		webAnalytics: { enabled: true },
+		// Resize photos on Vercel's image CDN (see src/lib/images.mjs).
+		imageService: true,
+	}),
+	markdown: {
+		processor: satteri({ hastPlugins: [blogImagesPlugin] }),
+	},
 	integrations: [mdx(), sitemap(), react(), keystatic()],
 	// Friendly shortcut to the blog editor (Keystatic lives at /keystatic).
 	// Keystatic's editor loads react-dom/client in dev; pre-bundle it so the

@@ -1,4 +1,6 @@
 ---
+// Built once at deploy time; a new post or edit redeploys the site.
+export const prerender = true;
 import AboutHeroImage from '../assets/blog-placeholder-about.jpg';
 import Layout from '../layouts/BlogPost.astro';
 ---

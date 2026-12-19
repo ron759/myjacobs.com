@@ -3,18 +3,17 @@ import BaseHead from '../../components/BaseHead.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import { SITE_TITLE } from '../../consts';
-import { getPhotos, fullUrl, thumbUrl } from '../../lib/cloudinary';
+import { getPhotos, fullUrl, thumbUrl, parseAlbumFolder, GALLERY_CACHE_CONTROL } from '../../lib/cloudinary';
 
 const { folder } = Astro.params;
 
 if (!folder) return Astro.redirect('/gallery');
 
 // Parse year and name from folder string e.g. "2026-Bahamas"
-const dashIndex = folder.indexOf('-');
-const year = dashIndex > -1 ? folder.slice(0, dashIndex) : '';
-const name = dashIndex > -1 ? folder.slice(dashIndex + 1).replace(/-/g, ' ') : folder;
+const { year, name } = parseAlbumFolder(folder);
 
 const { photos, error } = await getPhotos(folder);
+if (!error && photos.length > 0) Astro.response.headers.set('Cache-Control', GALLERY_CACHE_CONTROL);
 ---
 
 <!doctype html>
