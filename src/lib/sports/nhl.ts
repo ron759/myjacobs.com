@@ -3,24 +3,44 @@ import { isNationalBroadcast } from './util';
 
 const NHL_API = 'https://api-web.nhle.com/v1';
 
-// Same window the ESPN leagues use. The old month/now endpoint stopped at
-// the end of the calendar month, so late in a month the upcoming list ran dry
-// (e.g. on Dec 18 it had nothing past Dec 30).
+// Same window the ESPN leagues use. month/now alone stopped at the end of
+// the calendar month, so late in a month the upcoming list ran dry (on Dec 18
+// it had nothing past Dec 30). Fetch every month the window touches instead.
 const WINDOW_PAST_MS = 7 * 24 * 3600 * 1000;
 const WINDOW_FUTURE_MS = 21 * 24 * 3600 * 1000;
 
-export async function getNhlTeamGames(abbrev: string, teamName: string): Promise<GameInfo[]> {
+function monthsInWindow(now: number): string[] {
+	const months = new Set<string>();
+	for (const t of [now - WINDOW_PAST_MS, now, now + WINDOW_FUTURE_MS]) {
+		months.add(new Date(t).toISOString().slice(0, 7));
+	}
+	return [...months];
+}
+
+async function fetchNhlMonth(abbrev: string, month: string): Promise<any[]> {
 	try {
-		const res = await fetch(`${NHL_API}/club-schedule-season/${abbrev}/now`);
+		const res = await fetch(`${NHL_API}/club-schedule/${abbrev}/month/${month}`);
 		if (!res.ok) {
-			console.warn(`NHL schedule ${abbrev}: HTTP ${res.status}`);
+			console.warn(`NHL schedule ${abbrev} ${month}: HTTP ${res.status}`);
 			return [];
 		}
 		const data = await res.json();
-		const games: GameInfo[] = [];
-		const now = Date.now();
+		return data.games ?? [];
+	} catch (err) {
+		console.warn(`NHL schedule ${abbrev} ${month} failed:`, err);
+		return [];
+	}
+}
 
-		for (const g of data.games ?? []) {
+export async function getNhlTeamGames(abbrev: string, teamName: string): Promise<GameInfo[]> {
+	try {
+		const now = Date.now();
+		const monthly = await Promise.all(monthsInWindow(now).map((m) => fetchNhlMonth(abbrev, m)));
+		const seen = new Set<number>();
+		const raw = monthly.flat().filter((g: any) => !seen.has(g.id) && seen.add(g.id));
+		const games: GameInfo[] = [];
+
+		for (const g of raw) {
 			const t = new Date(g.startTimeUTC).getTime();
 			if (Number.isNaN(t) || t < now - WINDOW_PAST_MS || t > now + WINDOW_FUTURE_MS) continue;
 			const isHome = g.homeTeam?.abbrev === abbrev;
@@ -32,10 +52,11 @@ export async function getNhlTeamGames(abbrev: string, teamName: string): Promise
 			else if (g.gameState === 'FINAL' || g.gameState === 'OFF') status = 'final';
 			else if (g.gameState === 'PPD') status = 'postponed';
 
-			const broadcast: string | undefined = (g.tvBroadcasts ?? [])
+			// The same network can be listed once per market ("SCRIPPS, SCRIPPS").
+			const networks: string[] = (g.tvBroadcasts ?? [])
 				.map((b: any) => b?.network)
-				.filter(Boolean)
-				.join(', ') || undefined;
+				.filter(Boolean);
+			const broadcast: string | undefined = [...new Set(networks)].join(', ') || undefined;
 
 			const oppName =
 				opp?.placeName?.default && opp?.commonName?.default
