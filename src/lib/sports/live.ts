@@ -22,6 +22,21 @@ const BOX_TIMEOUT_MS = 6000;
 const FINAL_CACHE_MS = 30 * 60 * 1000;
 const finalCache = new Map<string, { lines: LivePlayerLine[]; expires: number }>();
 
+// The box score is read twice per refresh for a live NHL game (once for the
+// period and clock, once for player lines), so share one fetch for a few
+// seconds instead of asking twice.
+const jsonCache = new Map<string, { data: Promise<any>; expires: number }>();
+function getJson(url: string): Promise<any> {
+	const now = Date.now();
+	const hit = jsonCache.get(url);
+	if (hit && hit.expires > now) return hit.data;
+	const data = fetch(url).then((res) => (res.ok ? res.json() : null));
+	jsonCache.set(url, { data, expires: now + 5000 });
+	data.catch(() => jsonCache.delete(url));
+	for (const [k, v] of jsonCache) if (v.expires <= now) jsonCache.delete(k);
+	return data;
+}
+
 const str = (v: unknown, fallback = '0'): string =>
 	v === undefined || v === null || v === '' ? fallback : String(v);
 
@@ -66,9 +81,8 @@ async function nhlLines(g: GameInfo): Promise<LivePlayerLine[]> {
 	const players = NHL_PLAYERS.filter((p) => p.team === g.team);
 	if (players.length === 0) return [];
 	const id = g.id.replace(/^nhl-/, '');
-	const res = await fetch(`${NHL_API}/gamecenter/${id}/boxscore`);
-	if (!res.ok) return [];
-	const data = await res.json();
+	const data = await getJson(`${NHL_API}/gamecenter/${id}/boxscore`);
+	if (!data) return [];
 	const side = g.isHome
 		? data.playerByGameStats?.homeTeam
 		: data.playerByGameStats?.awayTeam;
@@ -208,4 +222,45 @@ export async function getPlayerLines(games: GameInfo[]): Promise<LivePlayerLine[
 		return lines;
 	});
 	return (await Promise.all(jobs)).flat();
+}
+
+const ordinal = (n: number): string =>
+	n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
+
+// The team schedules only say a game is "live". For hockey and baseball, read
+// the period and clock (or inning) so the live card can show where the game
+// stands. College and NFL games already come with this from ESPN.
+async function nhlDetail(g: GameInfo): Promise<string | undefined> {
+	const id = g.id.replace(/^nhl-/, '');
+	const data = await getJson(`${NHL_API}/gamecenter/${id}/boxscore`);
+	const pd = data?.periodDescriptor;
+	if (!pd?.number) return undefined;
+	const type: string = pd.periodType ?? 'REG';
+	const label =
+		type === 'SO' ? 'Shootout' : type === 'OT' ? (pd.number > 4 ? `${pd.number - 3}OT` : 'OT') : `${ordinal(pd.number)}`;
+	if (type === 'SO') return label;
+	if (data?.clock?.inIntermission) return `${label} Intermission`;
+	const left: string | undefined = data?.clock?.timeRemaining;
+	return left ? `${label} · ${left}` : label;
+}
+
+async function mlbDetail(g: GameInfo): Promise<string | undefined> {
+	const pk = g.id.replace(/^mlb-/, '');
+	const data = await getJson(`${MLB_API}/game/${pk}/linescore`);
+	const inning: string | undefined = data?.currentInningOrdinal;
+	if (!inning) return undefined;
+	const state: string = data?.inningState ?? data?.inningHalf ?? '';
+	const outs = typeof data?.outs === 'number' && /top|bottom/i.test(state) ? ` · ${data.outs} out` : '';
+	return `${state ? state + ' ' : ''}${inning}${outs}`;
+}
+
+export async function getLiveDetail(g: GameInfo): Promise<string | undefined> {
+	if (g.status !== 'live') return undefined;
+	try {
+		if (g.league === 'NHL') return await withTimeout(nhlDetail(g), BOX_TIMEOUT_MS, undefined);
+		if (g.league === 'MLB') return await withTimeout(mlbDetail(g), BOX_TIMEOUT_MS, undefined);
+	} catch {
+		// keep the schedule's own status text
+	}
+	return undefined;
 }

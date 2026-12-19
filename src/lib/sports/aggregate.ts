@@ -14,7 +14,7 @@ import {
 import { getMlbPlayerStats, getMlbTeamGames } from './mlb';
 import { getNhlPlayerStats, getNhlTeamGames } from './nhl';
 import { getCbbPlayerStats, getEspnTeamGames, getNflPlayerStats } from './espn';
-import { getPlayerLines } from './live';
+import { getLiveDetail, getPlayerLines } from './live';
 import {
 	getCollegeConferenceStandings,
 	getMlbStandings,
@@ -74,6 +74,13 @@ export async function getScoreboard(): Promise<Scoreboard> {
 
 	const now = Date.now();
 	const live = allGames.filter((g) => g.status === 'live');
+	// Swap the bare "live" status for the period and clock (or inning).
+	await Promise.all(
+		live.map(async (g) => {
+			const detail = await getLiveDetail(g);
+			if (detail) g.statusDetail = detail;
+		})
+	);
 	const upcoming = allGames
 		.filter((g) => g.status === 'scheduled' && new Date(g.startTimeUTC).getTime() >= now)
 		.sort((a, b) => new Date(a.startTimeUTC).getTime() - new Date(b.startTimeUTC).getTime());
