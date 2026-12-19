@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /keystatic
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://myjacobs.com/sitemap-index.xml

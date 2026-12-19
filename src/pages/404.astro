@@ -1,0 +1,68 @@
+---
+export const prerender = true;
+
+import BaseHead from '../components/BaseHead.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { SITE_TITLE } from '../consts';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<BaseHead title={`Page not found | ${SITE_TITLE}`} description="That page isn't here." />
+		<style>
+			body {
+				background: #f4f6fb;
+				background-size: unset;
+			}
+			.not-found {
+				text-align: center;
+				padding: 3em 1em 4em;
+			}
+			.not-found h1 {
+				font-size: 2.441em;
+				margin-bottom: 0.3em;
+			}
+			.not-found p {
+				color: rgb(var(--gray));
+				margin: 0 0 2em;
+			}
+			.links {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 0.75em;
+			}
+			.links a {
+				background: #1a2744;
+				color: white;
+				border-radius: 6px;
+				padding: 0.5em 1.2em;
+				font-size: 0.9em;
+				font-weight: 700;
+				text-decoration: none;
+			}
+			.links a:hover {
+				background: #2a3a5c;
+				color: white;
+			}
+		</style>
+	</head>
+	<body>
+		<Header />
+		<main>
+			<div class="not-found">
+				<h1>Page not found</h1>
+				<p>Sorry, that page isn't here. It may have moved, or the link may have a typo.</p>
+				<div class="links">
+					<a href="/">Home</a>
+					<a href="/blog">Blog</a>
+					<a href="/gallery">Gallery</a>
+					<a href="/sports">Sports</a>
+				</div>
+			</div>
+		</main>
+		<Footer />
+	</body>
+</html>

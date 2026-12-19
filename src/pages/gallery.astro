@@ -3,9 +3,10 @@ import BaseHead from '../components/BaseHead.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { SITE_TITLE } from '../consts';
-import { getAlbums } from '../lib/cloudinary';
+import { getAlbums, GALLERY_CACHE_CONTROL } from '../lib/cloudinary';
 
 const { albums, error } = await getAlbums();
+if (!error) Astro.response.headers.set('Cache-Control', GALLERY_CACHE_CONTROL);
 ---
 
 <!doctype html>
@@ -147,7 +148,7 @@ const { albums, error } = await getAlbums();
 					</div>
 				) : (
 					albums.map((album) => (
-						<a class="album-card" href={`/gallery/${album.folder}`}>
+						<a class="album-card" href={`/gallery/${encodeURIComponent(album.folder)}`}>
 							{album.cover ? (
 								<img
 									class="album-cover"
